@@ -82,7 +82,6 @@ chat-app/
 │   ├── App.jsx                     # Route guards, ErrorBoundary & lazy-loaded pages
 │   ├── index.css                   # Global styles, scrollbar hiding & loading/error states
 │   └── main.jsx                    # BrowserRouter + AppContextProvider entry
-├── .env.example                    # Optional environment variable template
 ├── .firebaserc                     # Default Firebase project alias
 ├── .oxlintrc.json                  # Oxlint configuration
 ├── firebase.json                   # Firebase Hosting & Firestore rules config
@@ -125,7 +124,7 @@ chat-app/
    *(On Windows PowerShell if script execution policy blocks `npm.ps1`, use `npm.cmd` instead of `npm`.)*
 
 2. **Configure environment variables (optional):**
-   Copy `.env.example` to `.env` and fill in your Firebase and Cloudinary credentials (falls back to the values in `src/config/firebase.js` and `src/config/cloudinary.js` if omitted):
+   Create a `.env` file in the project root if you want to override the defaults in `src/config/firebase.js` and `src/config/cloudinary.js`:
    ```env
    VITE_FIREBASE_API_KEY=
    VITE_FIREBASE_AUTH_DOMAIN=
