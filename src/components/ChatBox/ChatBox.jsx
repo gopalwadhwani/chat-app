@@ -491,6 +491,12 @@ const ChatBox = () => {
             placeholder="Search in conversation..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearchOpen(false);
+                setSearchQuery("");
+              }
+            }}
             autoFocus
           />
           {searchQuery && (
@@ -773,7 +779,17 @@ const ChatBox = () => {
             }
             value={input}
             onChange={handleInputChange}
-            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") sendMessage();
+              if (e.key === "Escape") {
+                setReplyTo(null);
+                setPendingImage(null);
+                if (editingMsg) {
+                  setEditingMsg(null);
+                  setInput("");
+                }
+              }
+            }}
             disabled={sending}
           />
           {!editingMsg && (
