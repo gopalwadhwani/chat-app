@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./LeftSidebar.css";
 import assets from "../../assets/assets";
@@ -35,6 +35,18 @@ const LeftSidebar = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [chatUsers, setChatUsers] = useState([]);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!showMenu) return;
+    const handleOutsideClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setShowMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [showMenu]);
 
   const trimmedSearch = search.trim().toLowerCase();
   const isSearching = trimmedSearch.length > 0;
@@ -220,7 +232,7 @@ const LeftSidebar = () => {
         <div className="logo-row">
           <img src={assets.logo} alt="Logo" className="logo" />
 
-          <div className="menu">
+          <div className="menu" ref={menuRef}>
             <img
               src={assets.menu_icon}
               alt="Menu"
