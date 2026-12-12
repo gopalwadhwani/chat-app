@@ -10,6 +10,11 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const switchMode = (nextState) => {
+    setCurrState(nextState);
+    setPassword("");
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -45,6 +50,7 @@ const Login = () => {
               type="text"
               placeholder="Username"
               className="input"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               minLength={3}
@@ -56,6 +62,7 @@ const Login = () => {
             type="email"
             placeholder="Email"
             className="input"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -66,6 +73,7 @@ const Login = () => {
               type="password"
               placeholder="Password"
               className="input"
+              autoComplete={currState === "Sign up" ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={6}
@@ -84,7 +92,7 @@ const Login = () => {
           {currState === "Login" && (
             <p
               className="forgot-link"
-              onClick={() => setCurrState("Reset Password")}
+              onClick={() => switchMode("Reset Password")}
             >
               Forgot password?
             </p>
@@ -109,7 +117,7 @@ const Login = () => {
               Already have an account?
               <span
                 className="switch"
-                onClick={() => setCurrState("Login")}
+                onClick={() => switchMode("Login")}
               >
                 {" "}Click here
               </span>
@@ -120,7 +128,7 @@ const Login = () => {
               <span
                 className="switch"
                 onClick={() =>
-                  setCurrState(currState === "Reset Password" ? "Login" : "Sign up")
+                  switchMode(currState === "Reset Password" ? "Login" : "Sign up")
                 }
               >
                 {" "}
