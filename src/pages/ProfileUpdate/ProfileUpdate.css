@@ -1,6 +1,7 @@
 .profile{
     width: 100%;
     min-height: 100vh;
+    min-height: 100dvh;
 
     background: linear-gradient(135deg, #5964f2, #5146d8);
 

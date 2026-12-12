@@ -14,7 +14,7 @@ const Chat = () => {
   if (chatUser && showRightSidebar) activePanel = "right";
 
   return (
-    <div className="chat">
+    <div className={`chat ${showRightSidebar && chatUser ? "has-right" : ""}`}>
       <div className={`panel panel-left ${activePanel === "left" ? "active" : ""}`}>
         <LeftSidebar />
       </div>

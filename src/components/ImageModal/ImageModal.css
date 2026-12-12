@@ -58,7 +58,19 @@
 .lightbox-img {
     max-width: 90vw;
     max-height: 82vh;
+    max-height: 82dvh;
     border-radius: 10px;
     object-fit: contain;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 480px) {
+    .lightbox-overlay {
+        padding: 12px;
+    }
+
+    .lightbox-img {
+        max-width: 94vw;
+        max-height: 78dvh;
+    }
 }
