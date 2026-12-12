@@ -1,23 +1,23 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./LeftSidebar.css";
 import assets from "../../assets/assets";
 import { AppContext } from "../../context/AppContext";
-import { db } from "../../config/firebase";
+import { db, logout } from "../../config/firebase";
 import {
-  arrayUnion,
   collection,
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
 } from "firebase/firestore";
 import { toast } from "react-toastify";
-import { logout } from "../../config/firebase";
+import { isUserOnline } from "../../utils/formatTime";
 
 const LeftSidebar = () => {
   const navigate = useNavigate();
@@ -27,110 +27,67 @@ const LeftSidebar = () => {
     chatUser,
     setChatUser,
     setMessagesId,
+    markChatAsRead,
   } = useContext(AppContext);
 
   const [showMenu, setShowMenu] = useState(false);
   const [search, setSearch] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
-  const [foundUser, setFoundUser] = useState(null);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
   const [chatUsers, setChatUsers] = useState([]);
 
-  // search for a user by username
-  const inputHandler = async (e) => {
-    const input = e.target.value;
-    setSearch(input);
+  const trimmedSearch = search.trim().toLowerCase();
+  const isSearching = trimmedSearch.length > 0;
 
-    if (!input.trim()) {
-      setShowSearch(false);
-      setFoundUser(null);
+  // Debounced prefix search on usernames
+  useEffect(() => {
+    if (!trimmedSearch) {
+      setSearchResults([]);
+      setSearching(false);
       return;
     }
 
-    setShowSearch(true);
-
-    try {
-      const userRef = collection(db, "users");
-      const q = query(userRef, where("username", "==", input.trim().toLowerCase()));
-      const querySnap = await getDocs(q);
-
-      if (!querySnap.empty) {
-        const result = querySnap.docs[0].data();
-
-        if (result.id === userData.id) {
-          setFoundUser(null); // don't show self
-        } else {
-          setFoundUser(result);
-        }
-      } else {
-        setFoundUser(null);
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const q = query(
+          collection(db, "users"),
+          orderBy("username"),
+          where("username", ">=", trimmedSearch),
+          where("username", "<=", `${trimmedSearch}\uf8ff`),
+          limit(10)
+        );
+        const querySnap = await getDocs(q);
+        const results = querySnap.docs
+          .map((d) => d.data())
+          .filter((u) => u.id !== userData?.id);
+        setSearchResults(results);
+      } catch (error) {
+        console.error(error);
+        toast.error("Search failed");
+      } finally {
+        setSearching(false);
       }
-    } catch (error) {
-      console.error(error);
-      toast.error("Search failed");
-    }
-  };
+    }, 300);
 
-  // start (or open existing) chat with the searched user
-  const addChat = async (targetUser) => {
-    try {
-      const alreadyExists = chatData.find((c) => c.rId === targetUser.id);
+    return () => clearTimeout(timer);
+  }, [trimmedSearch, userData?.id]);
 
-      if (alreadyExists) {
-        setChat({ ...alreadyExists, userData: targetUser });
-        setSearch("");
-        setShowSearch(false);
-        return;
-      }
-
-      const messagesRef = collection(db, "messages");
-      const newMessageRef = doc(messagesRef);
-
-      await setDoc(newMessageRef, {
-        createdAt: serverTimestamp(),
-        messages: [],
-        users: [userData.id, targetUser.id], // <-- NEW: records who can access this conversation
-      });
-
-      await updateDoc(doc(db, "chats", targetUser.id), {
-        chatData: arrayUnion({
-          messageId: newMessageRef.id,
-          lastMessage: "",
-          rId: userData.id,
-          updatedAt: Date.now(),
-          messageSeen: true,
-        }),
-      });
-
-      await updateDoc(doc(db, "chats", userData.id), {
-        chatData: arrayUnion({
-          messageId: newMessageRef.id,
-          lastMessage: "",
-          rId: targetUser.id,
-          updatedAt: Date.now(),
-          messageSeen: true,
-        }),
-      });
-
-      setSearch("");
-      setShowSearch(false);
-    } catch (error) {
-      console.error(error);
-      toast.error("Could not start chat");
-    }
-  };
-  // build the list of conversations with each partner's profile info
+  // Build conversation list with partner profile info
   useEffect(() => {
+    let active = true;
+
     const buildChatUsers = async () => {
-      const temp = [];
+      const results = await Promise.all(
+        chatData.map(async (chat) => {
+          const userSnap = await getDoc(doc(db, "users", chat.rId));
+          return userSnap.exists() ? { ...chat, userData: userSnap.data() } : null;
+        })
+      );
 
-      for (const chat of chatData) {
-        const userSnap = await getDoc(doc(db, "users", chat.rId));
-        if (userSnap.exists()) {
-          temp.push({ ...chat, userData: userSnap.data() });
-        }
-      }
-
-      temp.sort((a, b) => b.updatedAt - a.updatedAt);
+      if (!active) return;
+      const temp = results.filter(Boolean);
+      temp.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       setChatUsers(temp);
     };
 
@@ -139,36 +96,127 @@ const LeftSidebar = () => {
     } else {
       setChatUsers([]);
     }
+
+    return () => {
+      active = false;
+    };
   }, [chatData]);
 
-  // open an existing conversation
+  // Filter existing chats locally when searching
+  const filteredExistingChats = useMemo(() => {
+    if (!trimmedSearch) return chatUsers;
+    return chatUsers.filter((item) => {
+      const uname = (item.userData?.username || "").toLowerCase();
+      const name = (item.userData?.name || "").toLowerCase();
+      return uname.includes(trimmedSearch) || name.includes(trimmedSearch);
+    });
+  }, [chatUsers, trimmedSearch]);
+
+  // Exclude users already in filtered existing chats from "Global Users" section
+  const newUserResults = useMemo(() => {
+    const existingIds = new Set(chatUsers.map((c) => c.rId));
+    return searchResults.filter((u) => !existingIds.has(u.id));
+  }, [searchResults, chatUsers]);
+
+  // Open an existing conversation
   const setChat = async (item) => {
+    setMessagesId(item.messageId);
+    setChatUser(item);
+    navigate("/chat");
+
+    if ((item.unreadCount || 0) > 0 || item.messageSeen === false) {
+      await markChatAsRead(item.messageId);
+    }
+  };
+
+  // Start (or open existing) chat with a searched user
+  const addChat = async (targetUser) => {
+    if (!userData?.id) return;
+
     try {
-      setMessagesId(item.messageId);
-      setChatUser(item);
-      navigate("/chat");
-
-      const userChatsRef = doc(db, "chats", userData.id);
-      const userChatsSnap = await getDoc(userChatsRef);
-      const userChatsData = userChatsSnap.data();
-
-      const index = userChatsData.chatData.findIndex(
-        (c) => c.messageId === item.messageId
-      );
-
-      if (index !== -1) {
-        userChatsData.chatData[index].messageSeen = true;
-        await updateDoc(userChatsRef, { chatData: userChatsData.chatData });
+      const alreadyExists = chatData.find((c) => c.rId === targetUser.id);
+      if (alreadyExists) {
+        await setChat({ ...alreadyExists, userData: targetUser });
+        setSearch("");
+        return;
       }
+
+      const newMessageRef = doc(collection(db, "messages"));
+      const now = Date.now();
+
+      await setDoc(newMessageRef, {
+        createdAt: serverTimestamp(),
+        users: [userData.id, targetUser.id],
+        typing: {},
+      });
+
+      const senderConv = {
+        messageId: newMessageRef.id,
+        lastMessage: "",
+        lastSenderId: "",
+        rId: targetUser.id,
+        updatedAt: now,
+        unreadCount: 0,
+        messageSeen: true,
+      };
+
+      const receiverConv = {
+        messageId: newMessageRef.id,
+        lastMessage: "",
+        lastSenderId: "",
+        rId: userData.id,
+        updatedAt: now,
+        unreadCount: 0,
+        messageSeen: true,
+      };
+
+      await Promise.all([
+        setDoc(doc(db, "chats", targetUser.id, "conversations", newMessageRef.id), receiverConv),
+        setDoc(doc(db, "chats", userData.id, "conversations", newMessageRef.id), senderConv),
+      ]);
+
+      setMessagesId(newMessageRef.id);
+      setChatUser({ ...senderConv, userData: targetUser });
+      setSearch("");
     } catch (error) {
       console.error(error);
+      toast.error("Could not start chat");
     }
+  };
+
+  const renderChatRow = (item) => {
+    const unread = item.unreadCount || (!item.messageSeen ? 1 : 0);
+    const online = isUserOnline(item.userData?.lastSeen);
+    const prefix = item.lastSenderId === userData?.id && item.lastMessage ? "You: " : "";
+
+    return (
+      <div
+        key={item.messageId}
+        className={`user ${chatUser?.userData?.id === item.userData.id ? "active" : ""}`}
+        onClick={() => setChat(item)}
+      >
+        <div className="avatar-wrap">
+          <img
+            src={item.userData.avatar || assets.avatar_icon}
+            alt=""
+            className="profile-img"
+          />
+          {online && <span className="online-dot" title="Online"></span>}
+        </div>
+        <div className="user-info">
+          <p>{item.userData.name || item.userData.username}</p>
+          <span>{item.lastMessage ? `${prefix}${item.lastMessage}` : "Say hi 👋"}</span>
+        </div>
+        {unread > 0 && item.rId !== userData?.id && (
+          <span className="unread-badge">{unread > 99 ? "99+" : unread}</span>
+        )}
+      </div>
+    );
   };
 
   return (
     <div className="left-sidebar">
       <div className="sidebar-top">
-
         <div className="logo-row">
           <img src={assets.logo} alt="Logo" className="logo" />
 
@@ -203,50 +251,70 @@ const LeftSidebar = () => {
 
           <input
             type="text"
-            placeholder="Search user..."
+            placeholder="Search chats or users..."
             value={search}
-            onChange={inputHandler}
+            onChange={(e) => setSearch(e.target.value)}
           />
-        </div>
 
+          {search && (
+            <button
+              type="button"
+              className="search-clear"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="users-list">
-        {showSearch && foundUser ? (
-          <div className="user" onClick={() => addChat(foundUser)}>
-            <img
-              src={foundUser.avatar || assets.avatar_icon}
-              alt=""
-              className="profile-img"
-            />
-            <div className="user-info">
-              <p>{foundUser.username}</p>
-              <span>Click to start chat</span>
-            </div>
-          </div>
-        ) : showSearch && !foundUser ? (
-          <p className="no-result">No user found</p>
+        {isSearching ? (
+          <>
+            {filteredExistingChats.length > 0 && (
+              <>
+                <p className="search-section-label">Your Chats</p>
+                {filteredExistingChats.map(renderChatRow)}
+              </>
+            )}
+
+            <p className="search-section-label">People</p>
+            {searching ? (
+              <p className="no-result">Searching...</p>
+            ) : newUserResults.length > 0 ? (
+              newUserResults.map((user) => (
+                <div
+                  key={user.id}
+                  className="user"
+                  onClick={() => addChat(user)}
+                >
+                  <div className="avatar-wrap">
+                    <img
+                      src={user.avatar || assets.avatar_icon}
+                      alt=""
+                      className="profile-img"
+                    />
+                    {isUserOnline(user.lastSeen) && (
+                      <span className="online-dot" title="Online"></span>
+                    )}
+                  </div>
+                  <div className="user-info">
+                    <p>{user.name || user.username}</p>
+                    <span>@{user.username} · Click to start chat</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              filteredExistingChats.length === 0 && (
+                <p className="no-result">No users found</p>
+              )
+            )}
+          </>
+        ) : chatUsers.length > 0 ? (
+          chatUsers.map(renderChatRow)
         ) : (
-          chatUsers.map((item, index) => (
-            <div
-              key={index}
-              className={`user ${chatUser?.userData?.id === item.userData.id ? "active" : ""}`}
-              onClick={() => setChat(item)}
-            >
-              <img
-                src={item.userData.avatar || assets.avatar_icon}
-                alt=""
-                className="profile-img"
-              />
-              <div className="user-info">
-                <p>{item.userData.username}</p>
-                <span>{item.lastMessage || "Say hi 👋"}</span>
-              </div>
-              {!item.messageSeen && item.rId !== userData.id && (
-                <span className="unseen-dot"></span>
-              )}
-            </div>
-          ))
+          <p className="no-result">Search a username above to start chatting</p>
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import "./Login.css";
 import logo from "../../assets/logo.png";
-import { signup, login } from "../../config/firebase"; // adjust path to your firebase config file
+import { signup, login, resetPassword } from "../../config/firebase";
 
 const Login = () => {
   const [currState, setCurrState] = useState("Sign up");
@@ -16,8 +16,11 @@ const Login = () => {
 
     if (currState === "Sign up") {
       await signup(username, email, password);
-    } else {
+    } else if (currState === "Login") {
       await login(email, password);
+    } else {
+      const sent = await resetPassword(email);
+      if (sent) setCurrState("Login");
     }
 
     setLoading(false);
@@ -44,31 +47,48 @@ const Login = () => {
               className="input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              minLength={3}
               required
             />
           )}
 
           <input
             type="email"
-            placeholder="Gmail"
+            placeholder="Email"
             className="input"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
 
-          <input
-            type="password"
-            placeholder="Password"
-            className="input"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          {currState !== "Reset Password" && (
+            <input
+              type="password"
+              placeholder="Password"
+              className="input"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              minLength={6}
+              required
+            />
+          )}
 
           <button type="submit" disabled={loading}>
-            {loading ? "Please wait..." : currState}
+            {loading
+              ? "Please wait..."
+              : currState === "Reset Password"
+                ? "Send Reset Link"
+                : currState}
           </button>
+
+          {currState === "Login" && (
+            <p
+              className="forgot-link"
+              onClick={() => setCurrState("Reset Password")}
+            >
+              Forgot password?
+            </p>
+          )}
 
           {currState === "Sign up" && (
             <div className="checkbox-box">
@@ -96,12 +116,15 @@ const Login = () => {
             </p>
           ) : (
             <p>
-              Create an account?
+              {currState === "Reset Password" ? "Back to " : "Create an account?"}
               <span
                 className="switch"
-                onClick={() => setCurrState("Sign up")}
+                onClick={() =>
+                  setCurrState(currState === "Reset Password" ? "Login" : "Sign up")
+                }
               >
-                {" "}Click here
+                {" "}
+                {currState === "Reset Password" ? "Login" : "Click here"}
               </span>
             </p>
           )}

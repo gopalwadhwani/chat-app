@@ -1,7 +1,7 @@
 // src/utils/cloudinary.js
 
-const CLOUD_NAME = "f1gxnpdz";
-const UPLOAD_PRESET = "chat_app_avatars";
+const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || "f1gxnpdz";
+const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || "chat_app_avatars";
 
 export const uploadToCloudinary = async (file) => {
   const formData = new FormData();
